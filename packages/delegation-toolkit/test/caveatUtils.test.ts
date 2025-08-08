@@ -6,12 +6,15 @@ import { randomAddress, randomBytes } from './utils';
 import {
   createCaveatEnforcerClient,
   type CaveatEnforcerClient,
+} from '../src/actions/caveatEnforcerClient';
+import {
   getErc20PeriodTransferEnforcerAvailableAmount,
   getErc20StreamingEnforcerAvailableAmount,
   getMultiTokenPeriodEnforcerAvailableAmount,
   getNativeTokenPeriodTransferEnforcerAvailableAmount,
   getNativeTokenStreamingEnforcerAvailableAmount,
-} from '../src/actions';
+  type CaveatEnforcerParams,
+} from '../src/actions/getCaveatAvailableAmount';
 import {
   ERC20PeriodTransferEnforcer,
   MultiTokenPeriodEnforcer,
@@ -28,6 +31,36 @@ describe('Caveat Contract Methods', () => {
   let publicClient: PublicClient;
   let mockEnvironment: DeleGatorEnvironment;
   let caveatClient: CaveatEnforcerClient;
+
+  const createParams = (caveat: {
+    enforcer: string;
+    terms: Hex;
+    args?: Hex;
+  }): CaveatEnforcerParams => {
+    const enforcer = mockEnvironment.caveatEnforcers[caveat.enforcer];
+    if (!enforcer) {
+      throw new Error(`Enforcer ${caveat.enforcer} not found`);
+    }
+
+    const { terms, args = '0x' } = caveat;
+
+    return {
+      delegation: {
+        delegator: randomAddress(),
+        delegate: randomAddress(),
+        authority: randomBytes32(),
+        caveats: [
+          {
+            enforcer,
+            terms,
+            args,
+          },
+        ],
+        salt: '0x00',
+        signature: randomBytes32(),
+      },
+    };
+  };
 
   beforeEach(() => {
     publicClient = createPublicClient({
@@ -54,7 +87,6 @@ describe('Caveat Contract Methods', () => {
       },
     } as DeleGatorEnvironment;
 
-    // Create caveat client for tests
     caveatClient = createCaveatEnforcerClient({
       client: publicClient,
       environment: mockEnvironment,
@@ -251,278 +283,6 @@ describe('Caveat Contract Methods', () => {
     });
   });
 
-  describe('Caveat Enforcer Client', () => {
-    it('should route to correct enforcer method - ERC20PeriodTransferEnforcer', async () => {
-      const mockResult = {
-        availableAmount: 100n,
-        isNewPeriod: true,
-        currentPeriod: 1n,
-      };
-
-      const getAvailableAmountSpy = vi
-        .spyOn(ERC20PeriodTransferEnforcer.read, 'getAvailableAmount')
-        .mockResolvedValue(mockResult);
-
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-      };
-
-      const result =
-        await caveatClient.getErc20PeriodTransferEnforcerAvailableAmount(
-          params,
-        );
-
-      expect(getAvailableAmountSpy).toHaveBeenCalledWith({
-        client: publicClient,
-        contractAddress:
-          mockEnvironment.caveatEnforcers.ERC20PeriodTransferEnforcer,
-        delegationHash: params.delegationHash,
-        delegationManager: mockEnvironment.DelegationManager,
-        terms: params.terms,
-      });
-
-      expect(result).toEqual(mockResult);
-    });
-
-    it('should route to correct enforcer method - MultiTokenPeriodEnforcer', async () => {
-      const mockResult = {
-        availableAmount: 200n,
-        isNewPeriod: false,
-        currentPeriod: 2n,
-      };
-
-      const getAvailableAmountSpy = vi
-        .spyOn(MultiTokenPeriodEnforcer.read, 'getAvailableAmount')
-        .mockResolvedValue(mockResult);
-
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-        args: '0x5678' as Hex,
-      };
-
-      const result =
-        await caveatClient.getMultiTokenPeriodEnforcerAvailableAmount(params);
-
-      expect(getAvailableAmountSpy).toHaveBeenCalledWith({
-        client: publicClient,
-        contractAddress:
-          mockEnvironment.caveatEnforcers.MultiTokenPeriodEnforcer,
-        delegationHash: params.delegationHash,
-        delegationManager: mockEnvironment.DelegationManager,
-        terms: params.terms,
-        args: params.args,
-      });
-
-      expect(result).toEqual(mockResult);
-    });
-
-    it('should route to correct enforcer method - ERC20StreamingEnforcer', async () => {
-      const mockResult = {
-        availableAmount: 500n,
-      };
-
-      const getAvailableAmountSpy = vi
-        .spyOn(ERC20StreamingEnforcer.read, 'getAvailableAmount')
-        .mockResolvedValue(mockResult);
-
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-      };
-
-      const result =
-        await caveatClient.getErc20StreamingEnforcerAvailableAmount(params);
-
-      expect(getAvailableAmountSpy).toHaveBeenCalledWith({
-        client: publicClient,
-        contractAddress: mockEnvironment.caveatEnforcers.ERC20StreamingEnforcer,
-        delegationManager: mockEnvironment.DelegationManager,
-        delegationHash: params.delegationHash,
-        terms: params.terms,
-      });
-
-      expect(result).toEqual(mockResult);
-    });
-
-    it('should route to correct enforcer method - NativeTokenPeriodTransferEnforcer', async () => {
-      const mockResult = {
-        availableAmount: 300n,
-        isNewPeriod: true,
-        currentPeriod: 3n,
-      };
-
-      const getAvailableAmountSpy = vi
-        .spyOn(NativeTokenPeriodTransferEnforcer.read, 'getAvailableAmount')
-        .mockResolvedValue(mockResult);
-
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x9abc' as Hex,
-      };
-
-      const result =
-        await caveatClient.getNativeTokenPeriodTransferEnforcerAvailableAmount(
-          params,
-        );
-
-      expect(getAvailableAmountSpy).toHaveBeenCalledWith({
-        client: publicClient,
-        contractAddress:
-          mockEnvironment.caveatEnforcers.NativeTokenPeriodTransferEnforcer,
-        delegationHash: params.delegationHash,
-        delegationManager: mockEnvironment.DelegationManager,
-        terms: params.terms,
-      });
-
-      expect(result).toEqual(mockResult);
-    });
-
-    it('should route to correct enforcer method - NativeTokenStreamingEnforcer', async () => {
-      const mockResult = {
-        availableAmount: 600n,
-      };
-
-      const getAvailableAmountSpy = vi
-        .spyOn(NativeTokenStreamingEnforcer.read, 'getAvailableAmount')
-        .mockResolvedValue(mockResult);
-
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-      };
-
-      const result =
-        await caveatClient.getNativeTokenStreamingEnforcerAvailableAmount(
-          params,
-        );
-
-      expect(getAvailableAmountSpy).toHaveBeenCalledWith({
-        client: publicClient,
-        contractAddress:
-          mockEnvironment.caveatEnforcers.NativeTokenStreamingEnforcer,
-        delegationManager: mockEnvironment.DelegationManager,
-        delegationHash: params.delegationHash,
-        terms: params.terms,
-      });
-
-      expect(result).toEqual(mockResult);
-    });
-
-    it('should use custom delegation manager when provided', async () => {
-      const mockResult = {
-        availableAmount: 100n,
-        isNewPeriod: true,
-        currentPeriod: 1n,
-      };
-
-      const getAvailableAmountSpy = vi
-        .spyOn(ERC20PeriodTransferEnforcer.read, 'getAvailableAmount')
-        .mockResolvedValue(mockResult);
-
-      const customDelegationManager = randomAddress();
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-        delegationManager: customDelegationManager,
-      };
-
-      await caveatClient.getErc20PeriodTransferEnforcerAvailableAmount(params);
-
-      expect(getAvailableAmountSpy).toHaveBeenCalledWith({
-        client: publicClient,
-        contractAddress:
-          mockEnvironment.caveatEnforcers.ERC20PeriodTransferEnforcer,
-        delegationHash: params.delegationHash,
-        delegationManager: customDelegationManager,
-        terms: params.terms,
-      });
-    });
-
-    it('should use custom enforcer address when provided', async () => {
-      const mockResult = {
-        availableAmount: 100n,
-        isNewPeriod: true,
-        currentPeriod: 1n,
-      };
-
-      const getAvailableAmountSpy = vi
-        .spyOn(ERC20PeriodTransferEnforcer.read, 'getAvailableAmount')
-        .mockResolvedValue(mockResult);
-
-      const customEnforcerAddress = randomAddress();
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-        enforcerAddress: customEnforcerAddress,
-      };
-
-      await caveatClient.getErc20PeriodTransferEnforcerAvailableAmount(params);
-
-      expect(getAvailableAmountSpy).toHaveBeenCalledWith({
-        client: publicClient,
-        contractAddress: customEnforcerAddress,
-        delegationHash: params.delegationHash,
-        delegationManager: mockEnvironment.DelegationManager,
-        terms: params.terms,
-      });
-    });
-
-    describe('Error handling', () => {
-      it('should throw error if delegation manager not found', async () => {
-        const environmentWithoutDelegationManager = {
-          ...mockEnvironment,
-          DelegationManager: undefined,
-        } as unknown as DeleGatorEnvironment;
-
-        const clientWithoutDelegationManager = createCaveatEnforcerClient({
-          client: publicClient,
-          environment: environmentWithoutDelegationManager,
-        });
-
-        const params = {
-          delegationHash: randomBytes32(),
-          terms: '0x1234' as Hex,
-        };
-
-        await expect(
-          clientWithoutDelegationManager.getErc20PeriodTransferEnforcerAvailableAmount(
-            params,
-          ),
-        ).rejects.toThrow('Delegation manager address not found');
-      });
-
-      it('should throw error if enforcer not found in environment', async () => {
-        const environmentWithoutEnforcer = {
-          ...mockEnvironment,
-          caveatEnforcers: {
-            ...mockEnvironment.caveatEnforcers,
-            ERC20PeriodTransferEnforcer: undefined,
-          },
-        } as unknown as DeleGatorEnvironment;
-
-        const clientWithoutEnforcer = createCaveatEnforcerClient({
-          client: publicClient,
-          environment: environmentWithoutEnforcer,
-        });
-
-        const params = {
-          delegationHash: randomBytes32(),
-          terms: '0x1234' as Hex,
-        };
-
-        await expect(
-          clientWithoutEnforcer.getErc20PeriodTransferEnforcerAvailableAmount(
-            params,
-          ),
-        ).rejects.toThrow(
-          'ERC20PeriodTransferEnforcer not found in environment',
-        );
-      });
-    });
-  });
-
   describe('Individual Functions vs Client Extension', () => {
     it('should return identical results for ERC20PeriodTransferEnforcer', async () => {
       const mockResult = {
@@ -535,10 +295,12 @@ describe('Caveat Contract Methods', () => {
         .spyOn(ERC20PeriodTransferEnforcer.read, 'getAvailableAmount')
         .mockResolvedValue(mockResult);
 
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-      };
+      const terms = '0x1234';
+
+      const params = createParams({
+        enforcer: 'ERC20PeriodTransferEnforcer',
+        terms,
+      });
 
       // Test both approaches
       const [clientResult, functionResult] = await Promise.all([
@@ -564,10 +326,11 @@ describe('Caveat Contract Methods', () => {
         .spyOn(ERC20StreamingEnforcer.read, 'getAvailableAmount')
         .mockResolvedValue(mockResult);
 
-      const params = {
-        delegationHash: randomBytes32(),
+      const params = createParams({
+        enforcer: 'ERC20StreamingEnforcer',
         terms: '0x1234' as Hex,
-      };
+        args: '0x5678' as Hex,
+      });
 
       // Test both approaches
       const [clientResult, functionResult] = await Promise.all([
@@ -595,11 +358,11 @@ describe('Caveat Contract Methods', () => {
         .spyOn(MultiTokenPeriodEnforcer.read, 'getAvailableAmount')
         .mockResolvedValue(mockResult);
 
-      const params = {
-        delegationHash: randomBytes32(),
+      const params = createParams({
+        enforcer: 'MultiTokenPeriodEnforcer',
         terms: '0x1234' as Hex,
         args: '0x5678' as Hex,
-      };
+      });
 
       // Test both approaches
       const [clientResult, functionResult] = await Promise.all([
@@ -627,10 +390,10 @@ describe('Caveat Contract Methods', () => {
         .spyOn(NativeTokenPeriodTransferEnforcer.read, 'getAvailableAmount')
         .mockResolvedValue(mockResult);
 
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x9abc' as Hex,
-      };
+      const params = createParams({
+        enforcer: 'NativeTokenPeriodTransferEnforcer',
+        terms: '0x9abc',
+      });
 
       // Test both approaches
       const [clientResult, functionResult] = await Promise.all([
@@ -658,10 +421,10 @@ describe('Caveat Contract Methods', () => {
         .spyOn(NativeTokenStreamingEnforcer.read, 'getAvailableAmount')
         .mockResolvedValue(mockResult);
 
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-      };
+      const params = createParams({
+        enforcer: 'NativeTokenStreamingEnforcer',
+        terms: '0x1234',
+      });
 
       // Test both approaches
       const [clientResult, functionResult] = await Promise.all([
@@ -678,50 +441,6 @@ describe('Caveat Contract Methods', () => {
       expect(getAvailableAmountSpy).toHaveBeenCalledTimes(2);
     });
 
-    it('should work identically with custom parameters', async () => {
-      const mockResult = {
-        availableAmount: 150n,
-        isNewPeriod: true,
-        currentPeriod: 1n,
-      };
-
-      const getAvailableAmountSpy = vi
-        .spyOn(ERC20PeriodTransferEnforcer.read, 'getAvailableAmount')
-        .mockResolvedValue(mockResult);
-
-      const customDelegationManager = randomAddress();
-      const customEnforcerAddress = randomAddress();
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-        delegationManager: customDelegationManager,
-        enforcerAddress: customEnforcerAddress,
-      };
-
-      // Test both approaches with custom parameters
-      const [clientResult, functionResult] = await Promise.all([
-        caveatClient.getErc20PeriodTransferEnforcerAvailableAmount(params),
-        getErc20PeriodTransferEnforcerAvailableAmount(
-          publicClient,
-          mockEnvironment,
-          params,
-        ),
-      ]);
-
-      expect(clientResult).toEqual(functionResult);
-      expect(clientResult).toEqual(mockResult);
-      expect(getAvailableAmountSpy).toHaveBeenCalledTimes(2);
-
-      // Verify both calls used the custom parameters
-      expect(getAvailableAmountSpy).toHaveBeenCalledWith({
-        client: publicClient,
-        contractAddress: customEnforcerAddress,
-        delegationHash: params.delegationHash,
-        delegationManager: customDelegationManager,
-        terms: params.terms,
-      });
-    });
-
     it('should handle errors identically', async () => {
       const mockError = new Error('Contract call failed');
 
@@ -730,10 +449,10 @@ describe('Caveat Contract Methods', () => {
         'getAvailableAmount',
       ).mockRejectedValue(mockError);
 
-      const params = {
-        delegationHash: randomBytes32(),
-        terms: '0x1234' as Hex,
-      };
+      const params = createParams({
+        enforcer: 'ERC20PeriodTransferEnforcer',
+        terms: '0x1234',
+      });
 
       // Both approaches should throw the same error
       await expect(
